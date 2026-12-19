@@ -1,29 +1,23 @@
-using System;
-using System.Linq.Expressions;
+namespace Masterly.Specification;
 
-namespace Masterly.Specification
+/// <summary>
+/// Represents logical implication (A implies B = !A || B).
+/// If A is true, then B must be true. If A is false, result is true regardless of B.
+/// </summary>
+/// <typeparam name="T">The type of the object to which the specification is applied.</typeparam>
+public class ImpliesSpecification<T>(ISpecification<T> left, ISpecification<T> right) : CompositeSpecification<T>(left, right), IExpressionOperator<T>
 {
-    /// <summary>
-    /// Represents logical implication (A implies B = !A || B).
-    /// If A is true, then B must be true. If A is false, result is true regardless of B.
-    /// </summary>
-    /// <typeparam name="T">The type of the object to which the specification is applied.</typeparam>
-    public class ImpliesSpecification<T> : CompositeSpecification<T>
+    public override Expression<Func<T, bool>> ToExpression()
     {
-        public ImpliesSpecification(ISpecification<T> left, ISpecification<T> right) : base(left, right)
-        {
-        }
+        return OperatorExpressionBuilder.Build(this);
+    }
 
-        public override Expression<Func<T, bool>> ToExpression()
-        {
-            Expression<Func<T, bool>> leftExpr = Left.ToExpression();
-            Expression<Func<T, bool>> rightExpr = Right.ToExpression();
+    SpecificationNodeKind ISpecificationOperator<T>.Kind => SpecificationNodeKind.Implies;
 
-            // Implies: !A || B
-            Expression<Func<T, bool>> notLeft = Expression.Lambda<Func<T, bool>>(
-                Expression.Not(leftExpr.Body), leftExpr.Parameters);
+    IReadOnlyList<ISpecification<T>> ISpecificationOperator<T>.Operands => [Left, Right];
 
-            return notLeft.Or(rightExpr);
-        }
+    Expression<Func<T, bool>> IExpressionOperator<T>.Combine(ReadOnlySpan<Expression<Func<T, bool>>> operands, bool rebindFirst)
+    {
+        return operands[0].Negate().Compose(operands[1], Expression.OrElse, rebindFirst);
     }
 }

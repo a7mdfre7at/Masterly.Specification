@@ -1,24 +1,22 @@
-using System;
-using System.Linq.Expressions;
+namespace Masterly.Specification;
 
-namespace Masterly.Specification
+/// <summary>
+/// Represents NAND (NOT AND) - false only when both are true.
+/// </summary>
+/// <typeparam name="T">The type of the object to which the specification is applied.</typeparam>
+public class NandSpecification<T>(ISpecification<T> left, ISpecification<T> right) : CompositeSpecification<T>(left, right), IExpressionOperator<T>
 {
-    /// <summary>
-    /// Represents NAND (NOT AND) - false only when both are true.
-    /// </summary>
-    /// <typeparam name="T">The type of the object to which the specification is applied.</typeparam>
-    public class NandSpecification<T> : CompositeSpecification<T>
+    public override Expression<Func<T, bool>> ToExpression()
     {
-        public NandSpecification(ISpecification<T> left, ISpecification<T> right) : base(left, right)
-        {
-        }
+        return OperatorExpressionBuilder.Build(this);
+    }
 
-        public override Expression<Func<T, bool>> ToExpression()
-        {
-            Expression<Func<T, bool>> combined = Left.ToExpression().And(Right.ToExpression());
+    SpecificationNodeKind ISpecificationOperator<T>.Kind => SpecificationNodeKind.Nand;
 
-            return Expression.Lambda<Func<T, bool>>(
-                Expression.Not(combined.Body), combined.Parameters);
-        }
+    IReadOnlyList<ISpecification<T>> ISpecificationOperator<T>.Operands => [Left, Right];
+
+    Expression<Func<T, bool>> IExpressionOperator<T>.Combine(ReadOnlySpan<Expression<Func<T, bool>>> operands, bool rebindFirst)
+    {
+        return operands[0].Compose(operands[1], Expression.AndAlso, rebindFirst).Negate();
     }
 }

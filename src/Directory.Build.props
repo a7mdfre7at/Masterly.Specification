@@ -1,0 +1,20 @@
+<Project>
+
+  <!--
+    Symbols and reproducible builds for the packages. Source Link for GitHub ships with the SDK, so no package
+    reference is needed. ContinuousIntegrationBuild normalises the source paths in the symbols, so it is on only in
+    GitHub Actions: local builds keep real paths for debugging.
+  -->
+  <PropertyGroup>
+    <RepositoryType>git</RepositoryType>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+</Project>

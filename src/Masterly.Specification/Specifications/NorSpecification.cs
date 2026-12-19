@@ -1,24 +1,22 @@
-using System;
-using System.Linq.Expressions;
+namespace Masterly.Specification;
 
-namespace Masterly.Specification
+/// <summary>
+/// Represents NOR (NOT OR) - true only when both are false.
+/// </summary>
+/// <typeparam name="T">The type of the object to which the specification is applied.</typeparam>
+public class NorSpecification<T>(ISpecification<T> left, ISpecification<T> right) : CompositeSpecification<T>(left, right), IExpressionOperator<T>
 {
-    /// <summary>
-    /// Represents NOR (NOT OR) - true only when both are false.
-    /// </summary>
-    /// <typeparam name="T">The type of the object to which the specification is applied.</typeparam>
-    public class NorSpecification<T> : CompositeSpecification<T>
+    public override Expression<Func<T, bool>> ToExpression()
     {
-        public NorSpecification(ISpecification<T> left, ISpecification<T> right) : base(left, right)
-        {
-        }
+        return OperatorExpressionBuilder.Build(this);
+    }
 
-        public override Expression<Func<T, bool>> ToExpression()
-        {
-            Expression<Func<T, bool>> combined = Left.ToExpression().Or(Right.ToExpression());
+    SpecificationNodeKind ISpecificationOperator<T>.Kind => SpecificationNodeKind.Nor;
 
-            return Expression.Lambda<Func<T, bool>>(
-                Expression.Not(combined.Body), combined.Parameters);
-        }
+    IReadOnlyList<ISpecification<T>> ISpecificationOperator<T>.Operands => [Left, Right];
+
+    Expression<Func<T, bool>> IExpressionOperator<T>.Combine(ReadOnlySpan<Expression<Func<T, bool>>> operands, bool rebindFirst)
+    {
+        return operands[0].Compose(operands[1], Expression.OrElse, rebindFirst).Negate();
     }
 }

@@ -1,19 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.1</TargetFramework>
+    <TargetFrameworks>net8.0;net10.0;net11.0</TargetFrameworks>
+    <LangVersion>15.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
     <Authors>Ahmad Al-Freihat</Authors>
-    <Description>Specification Pattern is used to define named, reusable, combinable and testable filters for entities and other business objects.</Description>
-    <PackageProjectUrl>https://github.com/a7mdfre7at/Masterly.Specification</PackageProjectUrl>
+    <Description>Specification Pattern for .NET: named, reusable, combinable and testable filters for entities and other objects. Composes into single translatable LINQ expressions, and adds operators, policies with violation reports, weighted scoring, evaluation traces, logic analysis, and filters defined at run time as text or JSON.</Description>
+    <PackageProjectUrl>https://a7mdfre7at.github.io/Masterly.Specification/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/a7mdfre7at/Masterly.Specification</RepositoryUrl>
     <PackageIcon>repo_image.png</PackageIcon>
-    <Version>2.0.0</Version>
+    <Version>3.0.0</Version>
     <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
-    <PackageTags>Query;Filter;Spec;Specification;Repository;EF;EntityFramework;Reusable;Named;Combinable;Design;Pattern</PackageTags>
-    <PackageReleaseNotes>Initial relelase</PackageReleaseNotes>
+    <PackageTags>Query;Filter;Spec;Specification;Repository;EF;EntityFramework;Reusable;Named;Combinable;Design;Pattern;Policy;Validation;DynamicFilter;LINQ;Expression</PackageTags>
     <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
-    <PackageReleaseNotes>$([System.IO.File]::ReadAllText("$(MSBuildProjectDirectory)/../../RELEASE-NOTES.md"))</PackageReleaseNotes>
+    <!-- A link, because nuget.org rejects release notes longer than 35,000 characters. -->
+    <PackageReleaseNotes>https://github.com/a7mdfre7at/Masterly.Specification/releases/tag/v$(Version)</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -41,7 +45,6 @@
 
   <ItemGroup>
     <PackageReference Include="Ardalis.GuardClauses" Version="5.0.0" />
-    <PackageReference Include="JetBrains.Annotations" Version="2025.2.4" />
   </ItemGroup>
 
 </Project>

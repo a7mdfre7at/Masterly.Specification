@@ -1,58 +1,26 @@
-using System.Collections.Generic;
-using System.Linq;
+namespace Masterly.Specification;
 
-namespace Masterly.Specification
+/// <summary>
+/// Contains detailed evaluation results with reasons for pass/fail.
+/// </summary>
+public class EvaluationResult(bool isSatisfied, IEnumerable<EvaluationDetail>? details)
 {
-    /// <summary>
-    /// Contains detailed evaluation results with reasons for pass/fail.
-    /// </summary>
-    public class EvaluationResult
+    /// <summary>Whether the object satisfies the specification.</summary>
+    public bool IsSatisfied { get; } = isSatisfied;
+    /// <summary>The conditions that were evaluated, in order. Conditions that were not reached are left out.</summary>
+    public IReadOnlyList<EvaluationDetail> Details { get; } = details?.ToList() ?? [];
+    /// <summary><c>PASSED</c> or <c>FAILED</c>.</summary>
+    public string Summary => IsSatisfied ? "PASSED" : "FAILED";
+
+    /// <summary>Returns the text of every condition that did not hold.</summary>
+    public IEnumerable<string> GetFailureReasons()
     {
-        public bool IsSatisfied { get; }
-        public IReadOnlyList<EvaluationDetail> Details { get; }
-        public string Summary => IsSatisfied ? "PASSED" : "FAILED";
-
-        public EvaluationResult(bool isSatisfied, IEnumerable<EvaluationDetail> details)
-        {
-            IsSatisfied = isSatisfied;
-            Details = details?.ToList() ?? new List<EvaluationDetail>();
-        }
-
-        public IEnumerable<string> GetFailureReasons()
-        {
-            return Details.Where(d => !d.Passed).Select(d => d.ToString());
-        }
-
-        public IEnumerable<string> GetPassedConditions()
-        {
-            return Details.Where(d => d.Passed).Select(d => d.ToString());
-        }
+        return Details.Where(static d => !d.Passed).Select(static d => d.ToString());
     }
 
-    /// <summary>
-    /// Details about a single condition evaluation.
-    /// </summary>
-    public class EvaluationDetail
+    /// <summary>Returns the text of every condition that held.</summary>
+    public IEnumerable<string> GetPassedConditions()
     {
-        public string Condition { get; }
-        public bool Passed { get; }
-        public object ActualValue { get; }
-        public object ExpectedValue { get; }
-
-        public EvaluationDetail(string condition, bool passed, object actualValue = null, object expectedValue = null)
-        {
-            Condition = condition;
-            Passed = passed;
-            ActualValue = actualValue;
-            ExpectedValue = expectedValue;
-        }
-
-        public override string ToString()
-        {
-            string status = Passed ? "PASSED" : "FAILED";
-            if (ActualValue != null && !Passed)
-                return $"{Condition}: {status} (actual: {ActualValue})";
-            return $"{Condition}: {status}";
-        }
+        return Details.Where(static d => d.Passed).Select(static d => d.ToString());
     }
 }

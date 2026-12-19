@@ -1,31 +1,38 @@
-﻿using System;
-using System.Linq.Expressions;
+﻿namespace Masterly.Specification;
 
-namespace Masterly.Specification
+/// <summary>
+/// Represents the combined specification which indicates that either of the given
+/// specification should be satisfied by the given object.
+/// </summary>
+/// <typeparam name="T">The type of the object to which the specification is applied.</typeparam>
+public class OrSpecification<T> : CompositeSpecification<T>, IExpressionOperator<T>
 {
     /// <summary>
-    /// Represents the combined specification which indicates that either of the given
-    /// specification should be satisfied by the given object.
+    /// Initializes a new instance of <see cref="OrSpecification{T}"/> class.
     /// </summary>
-    /// <typeparam name="T">The type of the object to which the specification is applied.</typeparam>
-    public class OrSpecification<T> : CompositeSpecification<T>
+    /// <param name="left">The first specification.</param>
+    /// <param name="right">The second specification.</param>
+    public OrSpecification(ISpecification<T> left, ISpecification<T> right) : base(left, right)
     {
-        /// <summary>
-        /// Initializes a new instance of <see cref="OrSpecification{T}"/> class.
-        /// </summary>
-        /// <param name="left">The first specification.</param>
-        /// <param name="right">The second specification.</param>
-        public OrSpecification(ISpecification<T> left, ISpecification<T> right) : base(left, right)
-        {
-        }
+    }
 
-        /// <summary>
-        /// Gets the LINQ expression which represents the current specification.
-        /// </summary>
-        /// <returns>The LINQ expression.</returns>
-        public override Expression<Func<T, bool>> ToExpression()
-        {
-            return Left.ToExpression().Or(Right.ToExpression());
-        }
+    /// <summary>
+    /// Gets the LINQ expression which represents the current specification.
+    /// </summary>
+    /// <returns>The LINQ expression.</returns>
+    public override Expression<Func<T, bool>> ToExpression()
+    {
+        return OperatorExpressionBuilder.Build(this);
+    }
+
+    SpecificationNodeKind ISpecificationOperator<T>.Kind => SpecificationNodeKind.Or;
+
+    IReadOnlyList<ISpecification<T>> ISpecificationOperator<T>.Operands => [Left, Right];
+
+    bool ISpecificationOperator<T>.IsAssociative => true;
+
+    Expression<Func<T, bool>> IExpressionOperator<T>.Combine(ReadOnlySpan<Expression<Func<T, bool>>> operands, bool rebindFirst)
+    {
+        return operands[0].Compose(operands[1], Expression.OrElse, rebindFirst);
     }
 }
