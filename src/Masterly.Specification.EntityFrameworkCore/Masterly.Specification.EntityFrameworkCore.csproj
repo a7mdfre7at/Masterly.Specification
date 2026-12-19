@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0;net11.0</TargetFrameworks>
+    <LangVersion>15.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+    <Authors>Ahmad Al-Freihat</Authors>
+    <Description>Entity Framework Core support for Masterly.Specification: applies query specifications to a DbSet (filter, LIKE search, includes, ordering, paging, tracking, split queries, tags and projection) and provides a ready-made repository base class.</Description>
+    <PackageProjectUrl>https://a7mdfre7at.github.io/Masterly.Specification/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/a7mdfre7at/Masterly.Specification</RepositoryUrl>
+    <PackageIcon>repo_image.png</PackageIcon>
+    <Version>3.0.0</Version>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>Specification;Repository;EF;EntityFramework;EntityFrameworkCore;EFCore;Query;Filter;Include;Paging</PackageTags>
+    <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
+    <!-- A link, because nuget.org rejects release notes longer than 35,000 characters. -->
+    <PackageReleaseNotes>https://github.com/a7mdfre7at/Masterly.Specification/releases/tag/v$(Version)</PackageReleaseNotes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+    <None Include="..\..\repo_image.png">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+      <Visible>False</Visible>
+    </None>
+    <None Include="..\..\LICENSE.txt">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+      <Visible>False</Visible>
+    </None>
+  </ItemGroup>
+
+  <!-- Each target framework builds against the Entity Framework Core release made for it. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.34" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Masterly.Specification\Masterly.Specification.csproj" />
+  </ItemGroup>
+
+</Project>
