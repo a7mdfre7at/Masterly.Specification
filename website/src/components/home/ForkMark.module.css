@@ -1,0 +1,86 @@
+.mark {
+  display: block;
+  width: 100%;
+  max-width: 36rem;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.memory,
+.sql,
+.pulse,
+.memoryGlyph,
+.sqlGlyph {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.memory,
+.sql {
+  stroke-width: 20;
+}
+
+.memoryGlyph,
+.sqlGlyph {
+  stroke-width: 10;
+}
+
+.memory,
+.memoryGlyph {
+  stroke: #fbbf24;
+}
+
+.sql,
+.sqlGlyph {
+  stroke: #22d3ee;
+}
+
+.halo {
+  fill: #ffffff;
+  opacity: 0.15;
+}
+
+/* A short bright dash that travels from the specification to both ends. Invisible without motion. */
+.pulse {
+  stroke: #ffffff;
+  stroke-width: 6;
+  stroke-dasharray: 8 200;
+  stroke-dashoffset: 10;
+  opacity: 0;
+  animation: travel 3.2s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+}
+
+.labels {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 19px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+@keyframes travel {
+  0% {
+    stroke-dashoffset: 10;
+    opacity: 0;
+  }
+
+  12% {
+    opacity: 0.9;
+  }
+
+  55% {
+    opacity: 0.9;
+  }
+
+  70%,
+  100% {
+    stroke-dashoffset: -100;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}
