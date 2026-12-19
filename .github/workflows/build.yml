@@ -4,27 +4,57 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
+    # The docs site has its own workflow (docs.yml); a docs-only change neither builds nor publishes packages.
+    paths-ignore:
+      - 'website/**'
+      - 'docs/**'
+      - '.github/workflows/docs.yml'
   pull_request:
     branches: [master]
+    paths-ignore:
+      - 'website/**'
+      - 'docs/**'
+      - '.github/workflows/docs.yml'
+
+permissions:
+  contents: read
+
+# One Build per ref at a time. A newer push to a pull request cancels the older run. A master run that has started is
+# never cancelled, because a successful master Build is what triggers publish.yml. GitHub still replaces a master run
+# that is only queued when an even newer push arrives; the newer run then builds and publishes instead.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # One runner per target framework. Some tests measure threads and deadlines, so the frameworks must not share a machine.
   build:
+    name: Build and test (${{ matrix.framework }})
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [net8.0, net10.0, net11.0]
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
+      # The code is C# 15, so every framework builds with the .NET 11 SDK; the others supply the runtimes.
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            8.0.x
+            10.0.x
+            11.0.x
 
       - name: Cache NuGet packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'src/Directory.Build.props') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
 
@@ -34,12 +64,25 @@ jobs:
       - name: Build
         run: dotnet build --configuration Release --no-restore
 
-      - name: Test
-        run: dotnet test --configuration Release --no-build --verbosity normal --collect:"XPlat Code Coverage"
+      # Coverage is measured on one framework, which is enough for the report.
+      - name: Test the core package
+        run: >
+          dotnet test test/Masterly.Specification.UnitTests
+          --configuration Release --no-build --framework ${{ matrix.framework }} --results-directory TestResults
+          ${{ matrix.framework == 'net11.0' && '--collect:"XPlat Code Coverage" --settings test/coverage.runsettings' || '' }}
+
+      - name: Test the Entity Framework Core package
+        if: ${{ !cancelled() }}
+        run: >
+          dotnet test test/Masterly.Specification.EntityFrameworkCore.UnitTests
+          --configuration Release --no-build --framework ${{ matrix.framework }} --results-directory TestResults
+          ${{ matrix.framework == 'net11.0' && '--collect:"XPlat Code Coverage" --settings test/coverage.runsettings' || '' }}
 
       - name: Upload coverage reports
-        uses: codecov/codecov-action@v5
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: codecov/codecov-action@v7
+        if: matrix.framework == 'net11.0' && github.event_name == 'push' && github.ref == 'refs/heads/master'
         with:
+          directory: ./TestResults
+          token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
         continue-on-error: true

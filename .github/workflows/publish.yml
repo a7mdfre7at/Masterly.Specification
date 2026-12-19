@@ -7,59 +7,200 @@ on:
     branches: [master]
     types: [completed]
 
+# Two publish runs never overlap, so package pushes and the GitHub Release cannot race. A run that has started is
+# never cancelled: a half-finished push is repaired only by a later complete run. GitHub replaces a run that is still
+# queued when a newer one arrives, which is safe because the newer run publishes the newer commit.
+concurrency:
+  group: publish-nuget
+  cancel-in-progress: false
+
+env:
+  NUGET_SOURCE: https://api.nuget.org/v3/index.json
+  PACKAGE_OUTPUT: artifacts/packages
+  # The core package is pushed first, so the Entity Framework Core package never reaches nuget.org without it.
+  CORE_PACKAGE_ID: Masterly.Specification
+  # The nuget.org profile that owns the packages and the trusted publishing policy (a profile name, not an email).
+  NUGET_USER: a7mdfre7at
+
 jobs:
   publish:
     name: Publish to NuGet
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # Only a successful Build of a push to master publishes: a pull_request Build (including one from a fork's own
+    # 'master' branch) never gets a NuGet key. A manual run publishes only from master, and runs the tests itself.
+    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master') }}
     permissions:
-      contents: write
+      contents: write   # create the GitHub release
+      id-token: write   # prove this workflow's identity to nuget.org (trusted publishing)
+    env:
+      # The commit the triggering Build tested; a manual run publishes the commit it was started on.
+      PUBLISH_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - name: Checkout the tested commit
+        uses: actions/checkout@v7
         with:
-          dotnet-version: 8.0.x
+          ref: ${{ env.PUBLISH_SHA }}
+
+      # The same SDKs as build.yml.
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+            11.0.x
 
       - name: Cache NuGet packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'src/Directory.Build.props') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
 
-      - name: Publish to NuGet
-        id: publish_nuget
-        uses: alirezanet/publish-nuget@v3.1.0
-        with:
-          PROJECT_FILE_PATH: src/Masterly.Specification/Masterly.Specification.csproj
-          VERSION_REGEX: ^\s*<Version>(.*)<\/Version>\s*$
-          TAG_COMMIT: true
-          TAG_FORMAT: v*
-          NUGET_KEY: ${{ secrets.NUGET_API_KEY }}
-          INCLUDE_SYMBOLS: false
+      # Every project under src/ ships with the same version number; the Entity Framework Core package depends on the
+      # core package at its own version, so a mismatch stops the release here.
+      - name: Read the version from the project files
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSIONS="$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' src/*/*.csproj | tr -d '[:blank:]\r' | sort -u)"
+          if [ -z "$VERSIONS" ]; then
+            echo "::error::No <Version> element found under src/."
+            exit 1
+          fi
+          if [ "$(wc -l <<< "$VERSIONS")" -ne 1 ]; then
+            echo "::error::The projects under src/ have different versions: $(tr '\n' ' ' <<< "$VERSIONS")"
+            exit 1
+          fi
+          echo "version=$VERSIONS" >> "$GITHUB_OUTPUT"
+          echo "Resolved package version: $VERSIONS"
 
-      - name: Create GitHub Release
-        if: steps.publish_nuget.outputs.VERSION != ''
-        uses: softprops/action-gh-release@v2
+      # Checked before anything is pushed, because a package cannot be taken back.
+      - name: Check that the changelog describes this version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          if ! head -n 1 CHANGELOG.md | tr -d '\r' | grep -Fxq "# What's New in $VERSION"; then
+            echo "::error::CHANGELOG.md must start with '# What's New in $VERSION'."
+            exit 1
+          fi
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      # The whole solution, as the Build workflow built and tested it.
+      - name: Build
+        run: dotnet build --configuration Release --no-restore
+
+      # A workflow_run publish follows a green Build of this exact commit; a manual run has no such Build, so it tests here.
+      - name: Test (manual run only)
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for framework in net8.0 net10.0 net11.0; do
+            for project in test/*/*.csproj; do
+              dotnet test "$project" --configuration Release --no-build --framework "$framework"
+            done
+          done
+
+      # Only the projects under src/ ship. Each package gets a sibling .snupkg symbol package.
+      - name: Pack all packable projects under src/
+        shell: bash
+        run: |
+          set -euo pipefail
+          for project in src/*/*.csproj; do
+            echo "Packing $project"
+            dotnet pack "$project" --configuration Release --no-build --output "$PACKAGE_OUTPUT"
+          done
+          echo "Packages produced:"
+          ls -1 "$PACKAGE_OUTPUT"/*.nupkg "$PACKAGE_OUTPUT"/*.snupkg
+
+      # Trusted publishing: nuget.org checks this run against the policy for this repository and this file name
+      # (publish.yml), and returns a key that is valid for one hour. No key is stored in the repository. Requested only
+      # now so it cannot expire during the build; without a matching policy the run stops here, before any push.
+      - name: Get a short-lived NuGet key
+        id: nuget-login
+        uses: NuGet/login@v1
         with:
-          name: Release v${{ steps.publish_nuget.outputs.VERSION }}
-          tag_name: v${{ steps.publish_nuget.outputs.VERSION }}
-          body_path: CHANGELOG.md
-          generate_release_notes: true
-          draft: false
-          prerelease: ${{ contains(steps.publish_nuget.outputs.VERSION, '-alpha') || contains(steps.publish_nuget.outputs.VERSION, '-beta') || contains(steps.publish_nuget.outputs.VERSION, '-rc') }}
+          user: ${{ env.NUGET_USER }}
+
+      # Core first, then the others in sorted order, one push each. Pushing a .nupkg also pushes the .snupkg next to
+      # it, so the symbol packages are not listed separately (the *.nupkg glob does not match *.snupkg).
+      # --skip-duplicate makes a re-run after a partial failure push only what is missing.
+      - name: Push packages to NuGet
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          CORE_PACKAGE="$PACKAGE_OUTPUT/$CORE_PACKAGE_ID.$VERSION.nupkg"
+          if [ ! -f "$CORE_PACKAGE" ]; then
+            echo "::error::Core package $CORE_PACKAGE was not produced."
+            exit 1
+          fi
+          PUSH_LIST=("$CORE_PACKAGE")
+          while IFS= read -r package; do
+            if [ "$package" != "$CORE_PACKAGE" ]; then
+              PUSH_LIST+=("$package")
+            fi
+          done < <(printf '%s\n' "$PACKAGE_OUTPUT"/*.nupkg | LC_ALL=C sort)
+          echo "Push order:"
+          printf '  %s\n' "${PUSH_LIST[@]}"
+          for package in "${PUSH_LIST[@]}"; do
+            dotnet nuget push "$package" \
+              --api-key "$NUGET_API_KEY" \
+              --source "$NUGET_SOURCE" \
+              --skip-duplicate
+          done
+
+      # Idempotent: creates the release when it does not exist, otherwise uploads only the assets it is missing (an
+      # earlier run that failed mid-upload). Existing assets are never replaced, so a later commit at the same version
+      # cannot swap the released packages for different builds.
+      - name: Create or complete the GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="v${{ steps.version.outputs.version }}"
+          PRERELEASE=()
+          if [[ "$TAG" == *-* ]]; then
+            PRERELEASE=(--prerelease)
+          fi
+          ASSETS=("$PACKAGE_OUTPUT"/*.nupkg "$PACKAGE_OUTPUT"/*.snupkg)
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            EXISTING="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+            MISSING=()
+            for asset in "${ASSETS[@]}"; do
+              if ! grep -Fxq -- "$(basename "$asset")" <<< "$EXISTING"; then
+                MISSING+=("$asset")
+              fi
+            done
+            if [ "${#MISSING[@]}" -eq 0 ]; then
+              echo "Release $TAG already has every asset; nothing to do."
+            else
+              echo "Release $TAG exists; uploading ${#MISSING[@]} missing asset(s)."
+              gh release upload "$TAG" "${MISSING[@]}"
+            fi
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "Release $TAG" \
+              --notes-file CHANGELOG.md \
+              --target "$PUBLISH_SHA" \
+              "${PRERELEASE[@]}"
+          fi
 
   on-failure:
     name: Build Failed
     runs-on: ubuntu-latest
-    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'push' }}
     steps:
       - name: Report failure
         run: |
