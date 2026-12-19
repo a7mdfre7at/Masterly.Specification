@@ -362,3 +362,6 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 /CLAUDE.md
+
+# Local crew run log
+/docs/runs/
